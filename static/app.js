@@ -532,14 +532,28 @@ function gpSetDwellPct(pct) {
 
 /* ── Hit-test: nearest clickable ancestor ─────────────────────── */
 function gpHitTest(x, y) {
+  /* Temporarily hide both the cursor AND the status bar so
+     elementFromPoint can reach elements underneath them.
+     The status bar has z-index:1000 and would otherwise block
+     hit-testing for the AI toolbar buttons near the bottom. */
   const cur = document.getElementById('gp-cursor');
+  const statusBars = document.querySelectorAll('.status-bar');
+
   if (cur) cur.style.display = 'none';
+  statusBars.forEach(s => s.style.pointerEvents = 'none');
+
   const el = document.elementFromPoint(x, y);
+
   if (cur) cur.style.display = 'block';
+  statusBars.forEach(s => s.style.pointerEvents = '');
+
   if (!el) return null;
   return el.closest(
+    /* Original dashboard / login targets */
     '.nav-card, .pin-btn, .cta-btn, .back-btn, .login-btn, ' +
-    '.session-logout-btn, .gp-toggle-btn, .gp-min-btn'
+    '.session-logout-btn, .gp-toggle-btn, .gp-min-btn, ' +
+    /* AI assistant page buttons */
+    '.ai-chip, .ai-welcome-chip, .ai-tool-btn, .ai-msg-action-btn'
   );
 }
 
@@ -827,11 +841,15 @@ function gpInit() {
       overlay.style.pointerEvents = 'none';
       setTimeout(() => { overlay.style.display = 'none'; }, 400);
       dot.className = 'gp-status-dot gp-dot-on';
+      const fabDot = document.getElementById('gp-fab-dot');
+      if (fabDot) fabDot.className = 'gp-dot-on';
       console.log('[Gesture] Camera started ✓');
     })
     .catch(err => {
       console.error('[Gesture] Camera error:', err);
       dot.className = 'gp-status-dot gp-dot-err';
+      const fabDot = document.getElementById('gp-fab-dot');
+      if (fabDot) fabDot.className = 'gp-dot-err';
       overlay.querySelector('.gp-cam-msg').innerHTML = '⚠️ Camera<br>permission denied';
     });
 }
@@ -866,22 +884,25 @@ function gpStopCamera() {
    ══════════════════════════════════════════════════════════════════ */
 function toggleGesture() {
   GP.enabled = !GP.enabled;
-  const btn   = document.getElementById('gp-toggle-btn');
-  const dot   = document.getElementById('gp-status-dot');
-  const panel = document.getElementById('gesture-panel');
+  const btn    = document.getElementById('gp-toggle-btn');
+  const dot    = document.getElementById('gp-status-dot');
+  const fabDot = document.getElementById('gp-fab-dot');
 
   if (GP.enabled) {
     btn.textContent = 'ON';
     btn.classList.add('gp-on');
-    panel.classList.remove('gp-minimised');
     // Give a 2-second grace period before any dwell can fire
     GP.navCooldown = Date.now() + GP.NAV_COOL_MS;
     if (!GP.streaming) gpInit();
-    else dot.className = 'gp-status-dot gp-dot-on';
+    else {
+      dot.className    = 'gp-status-dot gp-dot-on';
+      if (fabDot) fabDot.className = 'gp-dot-on';
+    }
   } else {
     btn.textContent = 'OFF';
     btn.classList.remove('gp-on');
     dot.className = 'gp-status-dot';
+    if (fabDot) fabDot.className = '';
     gpStopCamera();
     const det = document.getElementById('gp-detected');
     const prg = document.getElementById('gp-progress-fill');
@@ -890,9 +911,9 @@ function toggleGesture() {
   }
 }
 
-/* ── Minimise / expand panel ─────────────────────────────────── */
+/* ── Close panel (called from × button and navigateTo) ──────── */
 function minimiseGesturePanel() {
-  document.getElementById('gesture-panel').classList.toggle('gp-minimised');
+  document.getElementById('gesture-panel').classList.remove('gp-open');
 }
 
 /* ── Called by navigateTo() on every page change ────────────── */
